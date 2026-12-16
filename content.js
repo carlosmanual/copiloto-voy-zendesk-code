@@ -7,6 +7,16 @@
 (() => {
   "use strict";
   // Roda uma única vez por página: o código remoto (userScripts) tem prioridade; a cópia empacotada espera 2,5 s.
+  // Ponte: o mundo isolado (cópia empacotada) tem chrome.runtime; o código remoto (userScripts) pede o envio por aqui.
+  if (globalThis.chrome?.runtime?.sendMessage && !window.__CVOY_EXT) {
+    window.addEventListener("message", (e) => {
+      const m = e.data;
+      if (e.source !== window || !m || !m.cvoySheetReq) return;
+      chrome.runtime.sendMessage({ type: "cvoy-sheet", url: m.url, body: m.body }).then(
+        (r) => window.postMessage({ cvoySheetRes: m.cvoySheetReq, text: r?.text }, "*"),
+        (err) => window.postMessage({ cvoySheetRes: m.cvoySheetReq, text: JSON.stringify({ ok: false, error: String(err) }) }, "*"));
+    });
+  }
   const boot = () => { if (document.documentElement.dataset.cvoy) return; document.documentElement.dataset.cvoy = "1"; main(); };
   if (window.__CVOY_EXT) boot(); else setTimeout(boot, 2500);
   function main() {
@@ -275,8 +285,15 @@
         const r = await chrome.runtime.sendMessage({ type: "cvoy-sheet", url: SHEET_ENDPOINT, body: payload });
         if (r) { try { return JSON.parse(r.text); } catch { return { ok: false, error: "resposta não-JSON (login/permissão?): " + String(r.text).replace(/\s+/g, " ").slice(0, 120) }; } }
       }
-      const r = await fetch(SHEET_ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: payload });
-      return await r.json();
+      const text = await new Promise((ok) => {
+        const id = String(Math.random());
+        const on = (e) => { if (e.data?.cvoySheetRes === id) { window.removeEventListener("message", on); ok(e.data.text); } };
+        window.addEventListener("message", on);
+        window.postMessage({ cvoySheetReq: id, url: SHEET_ENDPOINT, body: payload }, "*");
+        setTimeout(() => { window.removeEventListener("message", on); ok(undefined); }, 40000);
+      });
+      if (!text) return { ok: false, error: "sem resposta da ponte (recarregue a extensão e a aba)" };
+      try { return JSON.parse(text); } catch { return { ok: false, error: "resposta não-JSON (login/permissão?): " + String(text).replace(/\s+/g, " ").slice(0, 120) }; }
     } catch (err) { console.warn("[Copiloto Voy] envio à planilha:", err); return { ok: false, error: String(err) }; }
   }
 
