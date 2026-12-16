@@ -63,3 +63,6 @@
 .cvoy-min{font-size:18px;line-height:1;min-width:30px}
 .cvoy-sheet{flex:none}
 .cvoy-primary:disabled{opacity:.6;cursor:wait}
+
+.cvoy{cursor:grab}.cvoy button,.cvoy a,.cvoy summary{cursor:pointer}.cvoy.dragging,.cvoy.dragging *{cursor:grabbing!important;user-select:none}
+.cvoy-fab{touch-action:none;user-select:none;-webkit-user-drag:none}.cvoy-fab img{-webkit-user-drag:none;pointer-events:none}.cvoy-fab.dragging{cursor:grabbing;transition:none}

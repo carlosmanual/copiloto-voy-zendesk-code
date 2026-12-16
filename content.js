@@ -297,6 +297,35 @@
     });
   }
 
+  /** Arrasta `el` segurando em qualquer ponto de `grip` (menos botões, links, campos e texto de ID). Clique sem mover continua sendo clique. */
+  function draggable(el, grip) {
+    let d = null;
+    grip.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button:not(.cvoy-fab), a, input, textarea, summary, code")) return;
+      const r = el.getBoundingClientRect();
+      d = { x: e.clientX - r.left, y: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
+    });
+    grip.addEventListener("pointermove", (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
+        d.moved = true; grip.setPointerCapture(e.pointerId); el.classList.add("dragging");
+      }
+      el.style.left = `${Math.min(Math.max(0, e.clientX - d.x), Math.max(0, innerWidth - el.offsetWidth))}px`;
+      el.style.top = `${Math.min(Math.max(0, e.clientY - d.y), Math.max(0, innerHeight - Math.min(el.offsetHeight, 56)))}px`;
+      el.style.right = el.style.bottom = "auto";
+    });
+    const end = (e) => {
+      if (!d) return;
+      const moved = d.moved; d = null; el.classList.remove("dragging");
+      if (moved) { grip.addEventListener("click", (ev) => ev.stopImmediatePropagation(), { capture: true, once: true }); }
+      try { grip.releasePointerCapture(e.pointerId); } catch {}
+    };
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+    grip.addEventListener("dragstart", (e) => e.preventDefault()); // não arrasta a imagem nativamente
+  }
+
   function ensurePanel() {
     if (panel?.isConnected) return panel;
     const close = h("button", "cvoy-btn cvoy-link", "Fechar");
@@ -312,21 +341,7 @@
     mini.onclick = () => { const m = panel.classList.toggle("min"); mini.textContent = m ? "+" : "–"; mini.title = m ? "Expandir" : "Minimizar"; };
     refresh.onclick = () => open(true);
 
-    let drag; // arrasta pelo cabeçalho, sem sair da janela
-    head.onpointerdown = (e) => {
-      if (e.target.closest("button")) return;
-      const r = panel.getBoundingClientRect();
-      drag = { x: e.clientX - r.left, y: e.clientY - r.top };
-      head.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    };
-    head.onpointermove = (e) => {
-      if (!drag) return;
-      panel.style.left = `${Math.min(Math.max(8, e.clientX - drag.x), Math.max(8, innerWidth - panel.offsetWidth - 8))}px`;
-      panel.style.top = `${Math.min(Math.max(8, e.clientY - drag.y), Math.max(8, innerHeight - 56))}px`;
-      panel.style.right = panel.style.bottom = "auto";
-    };
-    head.onpointerup = () => (drag = null);
+    draggable(panel, panel);
 
     document.body.append(panel);
     return panel;
@@ -444,6 +459,7 @@
   fab = h("button", "cvoy-fab", null, mascot);
   fab.type = "button";
   fab.title = "Copiloto de Plantão: ler os pedidos deste ticket";
+  draggable(fab, fab);
   fab.onclick = () => (panel && !panel.hidden ? (panel.hidden = true) : open());
   document.body.append(fab);
   sync();
