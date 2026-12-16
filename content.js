@@ -11,6 +11,9 @@
   if (window.__CVOY_EXT) boot(); else setTimeout(boot, 2500);
   function main() {
 
+  // Envio direto para a planilha (aba "Base"): URL /exec do Apps Script (apps-script/Code.gs) e o mesmo segredo do TOKEN dele.
+  const SHEET_ENDPOINT = "";
+  const SHEET_TOKEN = "";
   const TITLE = "Order completed";
   const LABELS = new Map(
     ("Checkout id,Coupon,Currency,Customer sid,Discount,Event id,Experiment tags,Has pom,Has upsell,Is admin,Is raf," +
@@ -264,6 +267,19 @@
     return { created: toDate(t?.created_at), email };
   }
 
+  /** Envia as linhas ao Apps Script. Passa pelo service worker quando possível (evita bloqueio de CSP da página). */
+  async function postRows(rows) {
+    const payload = JSON.stringify({ token: SHEET_TOKEN, rows });
+    try {
+      if (globalThis.chrome?.runtime?.sendMessage) {
+        const r = await chrome.runtime.sendMessage({ type: "cvoy-sheet", url: SHEET_ENDPOINT, body: payload });
+        if (r) return JSON.parse(r.text);
+      }
+      const r = await fetch(SHEET_ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: payload });
+      return await r.json();
+    } catch (err) { console.warn("[Copiloto Voy] envio à planilha:", err); return { ok: false }; }
+  }
+
   async function copySheet(btn) {
     const id = ticketId() ?? current;
     const hit = id && cache.get(id);
@@ -275,18 +291,21 @@
     const pick = hit.orders.find((o) => rules(o).plan) ?? hit.orders[0]; // pedido mais recente com produto identificado
     const rows = [pick].map((o) => {
       const { plan, med } = rules(o);
-      return [fmtDate(now), fmtDate(info.created), "", turno, info.email, id, plan ? `${plan[1]} / ${med}` : med, fmtDate(toDate(o["Order date"]))];
+      return [fmtDate(now), fmtDate(info.created), "", turno, info.email, `${location.origin}/agent/tickets/${id}`, plan ? `${plan[1]} / ${med}` : med, fmtDate(toDate(o["Order date"]))];
     });
     const tsv = rows.map((r) => r.join("\t")).join("\n");
     const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const html = `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+    let sent = null;
+    if (SHEET_ENDPOINT) sent = await postRows(rows);
     try {
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([tsv], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
     } catch {
       const ta = h("textarea"); ta.value = tsv; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
     }
-    btn.disabled = false; btn.textContent = "Copiado";
-    setTimeout(() => (btn.textContent = "Copiar dados para planilha"), 1600);
+    btn.disabled = false;
+    btn.textContent = sent?.ok ? `Enviado à planilha (linha ${sent.row})` : sent ? "Falhou o envio · copiado" : "Copiado";
+    setTimeout(() => (btn.textContent = "Copiar dados para planilha"), 2500);
   }
 
   // ---------- interface ----------
