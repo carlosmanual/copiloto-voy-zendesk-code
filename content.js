@@ -6,6 +6,10 @@
  */
 (() => {
   "use strict";
+  // Roda uma única vez por página: o código remoto (userScripts) tem prioridade; a cópia empacotada espera 2,5 s.
+  const boot = () => { if (document.documentElement.dataset.cvoy) return; document.documentElement.dataset.cvoy = "1"; main(); };
+  if (window.__CVOY_EXT) boot(); else setTimeout(boot, 2500);
+  function main() {
 
   const TITLE = "Order completed";
   const LABELS = new Map(
@@ -444,4 +448,5 @@
   document.body.append(fab);
   sync();
   setInterval(sync, 1000);
+}
 })();

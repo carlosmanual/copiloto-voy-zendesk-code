@@ -1,8 +1,8 @@
 /* Copiloto Voy – Zendesk · marca Voy: Olive #19301E / Stone #F4F1E7 / Light Stone #FCFBF8,
    Season Mix (títulos) + NB International Pro (texto). Voytex só como faixa de imagem. */
-@font-face{font-family:"Season Mix";font-display:swap;src:url("__CVOY_EXT__fonts/SeasonMix-Regular.woff2") format("woff2")}
-@font-face{font-family:"NB International Pro";font-weight:300;font-display:swap;src:url("__CVOY_EXT__fonts/nbinternationalpro-light.woff2") format("woff2")}
-@font-face{font-family:"NB International Pro";font-weight:500;font-display:swap;src:url("__CVOY_EXT__fonts/nbinternationalpro-medium.woff2") format("woff2")}
+@font-face{font-family:"Season Mix";font-display:swap;src:url("fonts/SeasonMix-Regular.woff2") format("woff2")}
+@font-face{font-family:"NB International Pro";font-weight:300;font-display:swap;src:url("fonts/nbinternationalpro-light.woff2") format("woff2")}
+@font-face{font-family:"NB International Pro";font-weight:500;font-display:swap;src:url("fonts/nbinternationalpro-medium.woff2") format("woff2")}
 
 .cvoy-fab{position:fixed;left:16px;bottom:48px;z-index:2147483640;width:128px;padding:0;border:0;background:none;cursor:pointer;transition:transform .15s}
 .cvoy-fab img{display:block;width:100%;filter:drop-shadow(0 4px 6px rgba(25,48,30,.25))}
