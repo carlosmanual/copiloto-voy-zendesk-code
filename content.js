@@ -273,11 +273,11 @@
     try {
       if (globalThis.chrome?.runtime?.sendMessage) {
         const r = await chrome.runtime.sendMessage({ type: "cvoy-sheet", url: SHEET_ENDPOINT, body: payload });
-        if (r) return JSON.parse(r.text);
+        if (r) { try { return JSON.parse(r.text); } catch { return { ok: false, error: "resposta não-JSON (login/permissão?): " + String(r.text).replace(/\s+/g, " ").slice(0, 120) }; } }
       }
       const r = await fetch(SHEET_ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: payload });
       return await r.json();
-    } catch (err) { console.warn("[Copiloto Voy] envio à planilha:", err); return { ok: false }; }
+    } catch (err) { console.warn("[Copiloto Voy] envio à planilha:", err); return { ok: false, error: String(err) }; }
   }
 
   async function copySheet(btn) {
@@ -304,8 +304,9 @@
       const ta = h("textarea"); ta.value = tsv; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
     }
     btn.disabled = false;
-    btn.textContent = sent?.ok ? `Enviado à planilha (linha ${sent.row})` : sent ? "Falhou o envio · copiado" : "Copiado";
-    setTimeout(() => (btn.textContent = "Copiar dados para planilha"), 2500);
+    btn.textContent = sent?.ok ? `Enviado à planilha (linha ${sent.row})` : sent ? "Falhou: " + String(sent.error || "?").slice(0, 80) + " · copiado" : "Copiado";
+    if (sent && !sent.ok) console.warn("[Copiloto Voy] planilha:", sent);
+    setTimeout(() => (btn.textContent = "Copiar dados para planilha"), sent && !sent.ok ? 9000 : 2500);
   }
 
   // ---------- interface ----------
