@@ -25,7 +25,7 @@
   const PAY = { credit_card: "Cartão de crédito", debit_card: "Cartão de débito", pix: "Pix", boleto: "Boleto" }; // outros valores aparecem como vieram
 
   const cache = new Map(); // ticketId -> { orders, at }
-  let fab, panel, body, current = ticketId(), busy = false, navigating = false;
+  let fab, panel, body, current = ticketId(), busy = false, navigating = false, auto = 0;
 
   // ---------- utilitários ----------
   const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -272,7 +272,8 @@
     const info = await ticketInfo(id);
     const now = new Date();
     const turno = now.getHours() < 12 ? "Manhã" : "Tarde";
-    const rows = hit.orders.map((o) => {
+    const pick = hit.orders.find((o) => rules(o).plan) ?? hit.orders[0]; // pedido mais recente com produto identificado
+    const rows = [pick].map((o) => {
       const { plan, med } = rules(o);
       return [fmtDate(now), fmtDate(info.created), "", turno, info.email, id, plan ? `${plan[1]} / ${med}` : med, fmtDate(toDate(o["Order date"]))];
     });
@@ -374,7 +375,7 @@
       img.onerror = () => img.remove();
       thumb.append(img);
     }
-    const eyebrow = total > 1 ? h("div", "cvoy-eyebrow", i === 0 ? "Pedido mais recente" : `Pedido ${i + 1}`) : null;
+    const eyebrow = total > 1 ? h("div", "cvoy-eyebrow", i === 0 ? "Pedido mais recente identificado" : `Pedido ${i + 1}`) : null;
     const tier = plan && h("span", "cvoy-tier", null, ...[1, 2, 3].map((n) => h("i", n <= TIERS[plan[0]] ? "on" : "")));
     const summary = [`${med}${plan ? ` · Plano ${plan[1]}` : ""}`, ...facts.map(([l, v]) => `${l}: ${v}`), o["Order id"] && `Order id: ${o["Order id"]}`].filter(Boolean).join("\n");
     const copyAll = h("button", "cvoy-btn cvoy-primary", "Copiar resumo");
@@ -396,6 +397,12 @@
       details.children.length > 1 ? details : null);
   }
 
+  /** Mais recente primeiro (pela data, quando houver); pedidos com produto identificado (plano) vêm antes dos não identificados. */
+  function rank(orders) {
+    const t = (o) => +toDate(o["Order date"]) || 0;
+    return orders.map((o, i) => [o, i]).sort(([a, i], [b, j]) => (!rules(b).plan - !rules(a).plan) * -1 || t(b) - t(a) || i - j).map(([o]) => o);
+  }
+
   function render({ orders, at }) {
     ensurePanel();
     const time = at.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -407,10 +414,11 @@
       h("div", "cvoy-meta", `${orders.length} pedido${orders.length > 1 ? "s" : ""} · lido às ${time}`));
   }
 
-  async function open(force) {
+  async function open(force, silent) {
     const id = ticketId();
     if (!id || busy) return;
-    ensurePanel().hidden = false;
+    const wasHidden = panel ? panel.hidden : true;
+    ensurePanel().hidden = silent ? wasHidden : false;
     if (cache.has(id) && !force) return render(cache.get(id));
 
     busy = true;
@@ -432,7 +440,7 @@
       }
       if (!res.found) status("Nenhum pedido (Order completed) neste ticket. Confira se o Histórico de interações está aberto na barra lateral.");
       else if (!res.orders.length) status("Achei o evento Order completed, mas não consegui ler os detalhes. Clique em Atualizar para tentar de novo.");
-      else { const hit = { orders: res.orders, at: new Date() }; cache.set(id, hit); render(hit); }
+      else { const hit = { orders: rank(res.orders), at: new Date() }; cache.set(id, hit); render(hit); }
     } catch (err) {
       console.error("[Copiloto Voy]", err);
       status("Erro ao ler os pedidos. Recarregue a página e tente de novo.");
@@ -449,7 +457,7 @@
     if (!fab.isConnected) document.body.append(fab);
     if (navigating) return;
     const id = ticketId();
-    if (id !== current) { current = id; if (panel) panel.hidden = true; }
+    if (id !== current) { current = id; if (panel) panel.hidden = true; clearTimeout(auto); auto = id ? setTimeout(() => ticketId() === id && !cache.has(id) && open(false, true), 3000) : 0; }
     fab.hidden = !id;
   }
 
@@ -463,6 +471,7 @@
   fab.onclick = () => (panel && !panel.hidden ? (panel.hidden = true) : open());
   document.body.append(fab);
   sync();
+  if (current) auto = setTimeout(() => ticketId() === current && !cache.has(current) && open(false, true), 3000);
   setInterval(sync, 1000);
 }
 })();
