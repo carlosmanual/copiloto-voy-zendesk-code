@@ -7,23 +7,13 @@
 (() => {
   "use strict";
   // Roda uma única vez por página: o código remoto (userScripts) tem prioridade; a cópia empacotada espera 2,5 s.
-  // Ponte: o mundo isolado (cópia empacotada) tem chrome.runtime; o código remoto (userScripts) pede o envio por aqui.
-  if (globalThis.chrome?.runtime?.sendMessage && !window.__CVOY_EXT) {
-    window.addEventListener("message", (e) => {
-      const m = e.data;
-      if (e.source !== window || !m || !m.cvoySheetReq) return;
-      chrome.runtime.sendMessage({ type: "cvoy-sheet", url: m.url, body: m.body }).then(
-        (r) => window.postMessage({ cvoySheetRes: m.cvoySheetReq, text: r?.text }, "*"),
-        (err) => window.postMessage({ cvoySheetRes: m.cvoySheetReq, text: JSON.stringify({ ok: false, error: String(err) }) }, "*"));
-    });
-  }
   const boot = () => { if (document.documentElement.dataset.cvoy) return; document.documentElement.dataset.cvoy = "1"; main(); };
   if (window.__CVOY_EXT) boot(); else setTimeout(boot, 2500);
   function main() {
 
   // Envio direto para a planilha (aba "Base"): URL /exec do Apps Script (apps-script/Code.gs) e o mesmo segredo do TOKEN dele.
-  const SHEET_ENDPOINT = "https://script.google.com/a/macros/manual.co/s/AKfycbxAYnmqLHsj3E92lqY08OKuHk8ghU9IPPK6WT2JPuGnaXereDSuch8Yav7DLk5ftwuaZQ/exec";
-  const SHEET_TOKEN = "secret";
+  const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbzhU8a5A2Oi8xon-Ehz4IP-VCkrdSaiWGl-T9rkXBxPNqHob5eEuwiyzcEv9NDIf4um6A/exec";
+  const SHEET_TOKEN = "5881a80cc50ca27e040648d2e99dabf1aeee7d1b4b8a36c8";
   const TITLE = "Order completed";
   const LABELS = new Map(
     ("Checkout id,Coupon,Currency,Customer sid,Discount,Event id,Experiment tags,Has pom,Has upsell,Is admin,Is raf," +
@@ -34,7 +24,8 @@
   );
   const GROUPS = new Set(["Experiment tags", "Products"]); // cabeçalhos sem valor próprio
   const AVATARS = ["mounjaro", "wegovy", "semavy", "semaclique", "ozivy", "bupropiona"]; // img/<nome>.jpg
-  const TIERS = { platinum: 3, premium: 2, essential: 1 };
+  const TIERS = { platinum: 3, premium: 2, essential: 1, antigo: 0 };
+  const OLD_MODEL_END = new Date(2026, 8, 29); // pedidos de Wegovy/Mounjaro antes disso (até 28/09/2026) são "Modelo Antigo"
   const PAY = { credit_card: "Cartão de crédito", debit_card: "Cartão de débito", pix: "Pix", boleto: "Boleto" }; // outros valores aparecem como vieram
 
   const cache = new Map(); // ticketId -> { orders, at }
@@ -86,9 +77,11 @@
     const variant = norm(o.Variant);
     const vl = variant.toLowerCase();
     // Plano: exclusivamente pelo Variant. Sem Variant, não adivinha.
-    const plan = !variant ? null : vl.includes("mounjaro") ? ["platinum", "Platinum"] : vl.includes("wegovy") ? ["premium", "Premium"] : ["essential", "Essential"];
-    // Medicamento: trecho após "voy-br-" no Variant, depois no Product id; senão primeiro termo; senão Name.
-    const slug = [variant, norm(o["Product id"])].map((s) => s.match(/voy-br-([^-]+)/i)?.[1] ?? s.split("-")[0]).find(Boolean) || norm(o.Name) || "Tratamento";
+    const od = toDate(o["Order date"]);
+    const old = od && od < OLD_MODEL_END; // sem data, segue a regra normal
+    const plan = !variant ? null : vl.includes("mounjaro") ? (old ? ["antigo", "Modelo Antigo"] : ["platinum", "Platinum"]) : vl.includes("wegovy") ? (old ? ["antigo", "Modelo Antigo"] : ["premium", "Premium"]) : ["essential", "Essential"];
+    // Medicamento: trecho após "voy-br-" no Variant, Product id ou Sku (o que tiver). Sem isso, Name. Nunca o primeiro termo do Variant (costuma ser a dosagem).
+    const slug = [variant, norm(o["Product id"]), norm(o.Sku)].map((s) => s.match(/voy-br-([^-]+)/i)?.[1]).find(Boolean) || norm(o.Name) || "Tratamento";
     const key = slug.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
     return {
       plan,
@@ -278,23 +271,23 @@
   }
 
   /** Envia as linhas ao Apps Script. Passa pelo service worker quando possível (evita bloqueio de CSP da página). */
+  function parseReply(text, meta = {}) {
+    try { return JSON.parse(text); } catch {
+      const title = (text.match(/<title>([^<]*)/i)?.[1] || "").trim().slice(0, 60);
+      const host = (() => { try { return new URL(meta.url).host; } catch { return ""; } })();
+      return { ok: false, error: `resposta não JSON · HTTP ${meta.status ?? "?"}${host ? " · " + host : ""}${title ? ` · "${title}"` : ""}` };
+    }
+  }
   async function postRows(rows) {
     const payload = JSON.stringify({ token: SHEET_TOKEN, rows });
     try {
       if (globalThis.chrome?.runtime?.sendMessage) {
         const r = await chrome.runtime.sendMessage({ type: "cvoy-sheet", url: SHEET_ENDPOINT, body: payload });
-        if (r) { try { return JSON.parse(r.text); } catch { return { ok: false, error: "resposta não-JSON (login/permissão?): " + String(r.text).replace(/\s+/g, " ").slice(0, 120) }; } }
+        if (r) return parseReply(r.text, r);
       }
-      const text = await new Promise((ok) => {
-        const id = String(Math.random());
-        const on = (e) => { if (e.data?.cvoySheetRes === id) { window.removeEventListener("message", on); ok(e.data.text); } };
-        window.addEventListener("message", on);
-        window.postMessage({ cvoySheetReq: id, url: SHEET_ENDPOINT, body: payload }, "*");
-        setTimeout(() => { window.removeEventListener("message", on); ok(undefined); }, 40000);
-      });
-      if (!text) return { ok: false, error: "sem resposta da ponte (recarregue a extensão e a aba)" };
-      try { return JSON.parse(text); } catch { return { ok: false, error: "resposta não-JSON (login/permissão?): " + String(text).replace(/\s+/g, " ").slice(0, 120) }; }
-    } catch (err) { console.warn("[Copiloto Voy] envio à planilha:", err); return { ok: false, error: String(err) }; }
+      const r = await fetch(SHEET_ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: payload });
+      return parseReply(await r.text(), { status: r.status, url: r.url });
+    } catch (err) { console.warn("[Copiloto Voy] envio à planilha:", err); return { ok: false, error: String(err?.message || err) }; }
   }
 
   async function copySheet(btn) {
@@ -302,28 +295,43 @@
     const hit = id && cache.get(id);
     if (!hit) return;
     btn.disabled = true; btn.textContent = "Copiando…";
-    const info = await ticketInfo(id);
-    const now = new Date();
-    const turno = now.getHours() < 12 ? "Manhã" : "Tarde";
-    const pick = hit.orders.find((o) => rules(o).plan) ?? hit.orders[0]; // pedido mais recente com produto identificado
-    const rows = [pick].map((o) => {
-      const { plan, med } = rules(o);
-      return [fmtDate(now), fmtDate(info.created), "", turno, info.email, `${location.origin}/agent/tickets/${id}`, plan ? `${plan[1]} / ${med}` : med, fmtDate(toDate(o["Order date"]))];
-    });
-    const tsv = rows.map((r) => r.join("\t")).join("\n");
     const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const html = `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
-    let sent = null;
+    const build = (async () => {
+      const info = await ticketInfo(id);
+      const now = new Date();
+      const turno = now.getHours() < 12 ? "Manhã" : "Tarde";
+      const pick = hit.orders.find((o) => rules(o).plan) ?? hit.orders[0]; // pedido mais recente com produto identificado
+      return [pick].map((o) => {
+        const { plan, med } = rules(o);
+        return [fmtDate(now), fmtDate(info.created), "", turno, info.email, `${location.origin}/agent/tickets/${id}`, plan ? `${plan[1]} / ${med}` : med, fmtDate(toDate(o["Order date"]))];
+      });
+    })();
+    const tsvOf = (rows) => rows.map((r) => r.join("\t")).join("\n");
+    const htmlOf = (rows) => `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+    // A escrita na área de transferência começa já no clique (o conteúdo entra como promessa), senão o Chrome nega por perda do gesto do usuário.
+    const clip = (async () => {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": build.then((r) => new Blob([tsvOf(r)], { type: "text/plain" })),
+          "text/html": build.then((r) => new Blob([htmlOf(r)], { type: "text/html" })),
+        })]);
+        return true;
+      } catch { return false; }
+    })();
+    let rows, sent = null;
+    try { rows = await build; } catch (err) {
+      console.warn("[Copiloto Voy] leitura do ticket:", err);
+      btn.disabled = false; btn.textContent = "Erro ao ler o ticket";
+      setTimeout(() => (btn.textContent = "Copiar dados para planilha"), 2500);
+      return;
+    }
     if (SHEET_ENDPOINT) sent = await postRows(rows);
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([tsv], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
-    } catch {
-      const ta = h("textarea"); ta.value = tsv; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    if (!(await clip)) {
+      const ta = h("textarea"); ta.value = tsvOf(rows); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
     }
     btn.disabled = false;
-    btn.textContent = sent?.ok ? `Enviado à planilha (linha ${sent.row})` : sent ? "Falhou: " + String(sent.error || "?").slice(0, 80) + " · copiado" : "Copiado";
-    if (sent && !sent.ok) console.warn("[Copiloto Voy] planilha:", sent);
-    setTimeout(() => (btn.textContent = "Copiar dados para planilha"), sent && !sent.ok ? 9000 : 2500);
+    btn.textContent = sent?.ok ? `Enviado à planilha (linha ${sent.row})` : sent ? `Falhou o envio (${sent.error || "sem detalhe"}) · copiado` : "Copiado";
+    setTimeout(() => (btn.textContent = "Copiar dados para planilha"), sent && !sent.ok ? 6000 : 2500);
   }
 
   // ---------- interface ----------
@@ -413,7 +421,7 @@
       thumb.append(img);
     }
     const eyebrow = total > 1 ? h("div", "cvoy-eyebrow", i === 0 ? "Pedido mais recente identificado" : `Pedido ${i + 1}`) : null;
-    const tier = plan && h("span", "cvoy-tier", null, ...[1, 2, 3].map((n) => h("i", n <= TIERS[plan[0]] ? "on" : "")));
+    const tier = plan && TIERS[plan[0]] && h("span", "cvoy-tier", null, ...[1, 2, 3].map((n) => h("i", n <= TIERS[plan[0]] ? "on" : "")));
     const summary = [`${med}${plan ? ` · Plano ${plan[1]}` : ""}`, ...facts.map(([l, v]) => `${l}: ${v}`), o["Order id"] && `Order id: ${o["Order id"]}`].filter(Boolean).join("\n");
     const copyAll = h("button", "cvoy-btn cvoy-primary", "Copiar resumo");
     copyAll.onclick = () => copy(summary, copyAll, "Copiar resumo");
