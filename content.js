@@ -12,7 +12,7 @@
   function main() {
 
   // Envio direto para a planilha (aba "Base"): URL /exec do Apps Script (apps-script/Code.gs) e o mesmo segredo do TOKEN dele.
-  const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbzhU8a5A2Oi8xon-Ehz4IP-VCkrdSaiWGl-T9rkXBxPNqHob5eEuwiyzcEv9NDIf4um6A/exec";
+  const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbxAYnmqLHsj3E92lqY08OKuHk8ghU9IPPK6WT2JPuGnaXereDSuch8Yav7DLk5ftwuaZQ/exec";
   const SHEET_TOKEN = "5881a80cc50ca27e040648d2e99dabf1aeee7d1b4b8a36c8";
   const TITLE = "Order completed";
   const LABELS = new Map(
