@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Copiloto Voy – Zendesk",
+  "version": "1.5.0",
+  "description": "Copiloto dos nutricionistas no plantão do Zendesk: lê os pedidos do paciente e mostra plano, medicamento e valores em um painel.",
+  "minimum_chrome_version": "105",
+  "icons": {
+    "16": "img/icon-16.png",
+    "48": "img/icon-48.png",
+    "128": "img/icon-128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "img/*",
+        "fonts/*"
+      ],
+      "matches": [
+        "https://*.zendesk.com/*"
+      ]
+    }
+  ],
+  "permissions": [
+    "userScripts",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://*.zendesk.com/*",
+    "https://raw.githubusercontent.com/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.zendesk.com/agent/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ]
+    }
+  ]
+}

@@ -13,7 +13,7 @@
 
   // Envio direto para a planilha (aba "Base"): URL /exec do Apps Script (apps-script/Code.gs) e o mesmo segredo do TOKEN dele.
   const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbxAYnmqLHsj3E92lqY08OKuHk8ghU9IPPK6WT2JPuGnaXereDSuch8Yav7DLk5ftwuaZQ/exec";
-  const SHEET_TOKEN = "5881a80cc50ca27e040648d2e99dabf1aeee7d1b4b8a36c8";
+  const SHEET_TOKEN = "secret";
   const TITLE = "Order completed";
   const LABELS = new Map(
     ("Checkout id,Coupon,Currency,Customer sid,Discount,Event id,Experiment tags,Has pom,Has upsell,Is admin,Is raf," +
